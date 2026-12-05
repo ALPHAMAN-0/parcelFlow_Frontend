@@ -1,5 +1,8 @@
 # 8. Crosscutting concepts
 
+This section covers the concepts that run through the whole client: session, authorisation, validation,
+errors, caching, logging, persistence, styling and security.
+
 ## Authentication and session
 
 - The API issues a JWT. The client stores `{ token, user }` under `parcelflow.auth.v1` in `localStorage`
@@ -16,8 +19,8 @@
 
 - Roles are `CUSTOMER`, `DELIVERY_STAFF` and `ADMIN` (`src/types/api.ts`).
 - Route access is set in `src/App.tsx` with `RequireRole`.
-- A parcel the user cannot see returns 404, not 403. The UI says "not found, or not visible to your account"
-  (`src/lib/errorMessages.ts`).
+- A parcel the user cannot see returns 404, not 403, so that a 403 does not confirm that it exists. The UI
+  says "not found, or not visible to your account" (`src/lib/errorMessages.ts`).
 - The sidebar shows only the links a role may use (`src/components/layout/Sidebar.tsx`).
 
 ## Validation
@@ -37,16 +40,17 @@
   `REQUEST_ABORTED`, `MALFORMED_RESPONSE`).
 - User-facing copy for each code is in `src/lib/errorMessages.ts`. An unknown code shows the API's own message.
 - A React `ErrorBoundary` wraps the whole app (`src/main.tsx`, `src/components/ui/ErrorBoundary.tsx`).
-- Retries are limited. Only GET requests and network or 502/503 failures are retried. A 4xx is not retried
+- Retries are limited, as [ADR-0007](../04-adr/0007-retry-only-reads-and-cold-start-failures.md) records.
+  Only GET requests and network or 502/503 failures are retried. A 4xx is not retried
   (`src/lib/apiClient.ts`, `src/hooks/useParcels.ts`).
 
 ## Caching and server state
 
-- TanStack Query holds server data. Defaults: `retry: 1`, `staleTime: 15000`, no refetch on window focus
-  (`src/main.tsx`).
+- TanStack Query holds server data. Defaults: `retry: 1`, `staleTime: 15000`, no refetch on window focus,
+  and mutations are not retried (`src/main.tsx`).
 - The whole cache is cleared on sign-out, so one user's data is never shown to the next user (`src/hooks/useAuth.tsx`).
 - Query keys are in `src/lib/queryKeys.ts`. One key is written inline (`['parcels', 'status-counts']` in
-  `src/hooks/useParcels.ts`), and it is invalidated with the same inline string.
+  `src/hooks/useParcels.ts`), and it is invalidated with the same inline string (risk R-13).
 
 ## Logging and monitoring
 
@@ -73,7 +77,13 @@ The client has no database. The API owns all data.
 - Light and dark themes. The theme is applied by an inline script before first paint, to avoid a flash
   (`index.html`).
 - Shared primitives live in `src/components/ui/`. Status colours are defined once in `src/domain/parcelStatus.ts`.
-- The file comment in `src/domain/parcelStatus.ts` says each status colour pair was checked for contrast in both themes. This repo does not contain the check itself.
+- The file comment in `src/domain/parcelStatus.ts` says each status colour pair was checked for contrast in
+  both themes. This repository does not contain that check.
+
+## Testing approach
+
+Not applicable: there is no test runner, no test script in `package.json` and no test file in the
+repository. The requirements therefore have no automated verification (see the [RTM](../05-rtm/README.md)).
 
 ## Internationalisation
 
@@ -84,7 +94,12 @@ declares `lang="en"` (`index.html`).
 
 - No credentials are sent in cookies. `credentials: 'omit'` is set on every request (`src/lib/apiClient.ts`).
 - The token is readable by any script on the page, because it sits in `localStorage` (see
-  [ADR-0003](../adr/0003-bearer-token-in-local-storage.md)).
+  [ADR-0003](../04-adr/0003-bearer-token-in-local-storage.md)).
 - No Content-Security-Policy header is set in `vercel.json`.
 - Demo accounts are shown on public pages (`src/routes/pages/demoAccounts.ts`, `src/routes/pages/Landing.tsx`).
-  See [risks](11-risks-and-technical-debt.md).
+  The admin account on them can change roles. See [risks](11-risks-and-technical-debt.md), R-01.
+
+**Evidence:** `src/lib/apiClient.ts`, `src/lib/ApiError.ts`, `src/hooks/useAuth.tsx`, `src/hooks/useParcels.ts`,
+`src/lib/errorMessages.ts`, `src/main.tsx`, `src/lib/storage.ts`, `src/lib/config.ts`, `src/hooks/useApiHealth.ts`,
+`src/api/health.ts`, `src/domain/parcelStatus.ts`, `src/domain/trackingCode.ts`, `src/types/api.ts`, `index.html`,
+`vercel.json`, `src/routes/pages/demoAccounts.ts`, `src/routes/pages/Landing.tsx`
